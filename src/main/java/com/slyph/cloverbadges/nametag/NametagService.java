@@ -186,6 +186,7 @@ public final class NametagService {
         if (renderer == null) {
             renderer = createRenderer(player);
             if (renderer == null) {
+                restoreVanilla(player);
                 return;
             }
             renderers.put(uuid, renderer);
@@ -198,6 +199,7 @@ public final class NametagService {
             if (created || previous == null || !previous.equals(text)) {
                 renderer = updateTextWithFallback(player, renderer, text);
                 if (renderer == null) {
+                    restoreVanilla(player);
                     return;
                 }
                 lastText.put(uuid, text);
@@ -259,13 +261,10 @@ public final class NametagService {
                     }
                     textDisplayWarningShown = true;
                 }
-                if (rendererMode == RendererMode.TEXT_DISPLAY && !armorStandFallback) {
-                    return null;
-                }
             }
         }
 
-        if (rendererMode == RendererMode.ARMOR_STAND || rendererMode == RendererMode.AUTO || armorStandFallback) {
+        if (rendererMode == RendererMode.ARMOR_STAND || armorStandFallback) {
             try {
                 return new ArmorStandNametagRenderer(plugin, player, armorStandYOffset);
             } catch (Throwable throwable) {
@@ -297,12 +296,16 @@ public final class NametagService {
             }
 
             removeRenderer(player.getUniqueId());
+            NametagRenderer fallback = null;
             try {
-                NametagRenderer fallback = new ArmorStandNametagRenderer(plugin, player, armorStandYOffset);
+                fallback = new ArmorStandNametagRenderer(plugin, player, armorStandYOffset);
                 fallback.setText(text);
                 renderers.put(player.getUniqueId(), fallback);
                 return fallback;
             } catch (Throwable fallbackFailure) {
+                if (fallback != null) {
+                    fallback.remove();
+                }
                 if (!armorStandWarningShown) {
                     plugin.getLogger().warning("ArmorStand nametag fallback failed: " + describe(fallbackFailure));
                     armorStandWarningShown = true;

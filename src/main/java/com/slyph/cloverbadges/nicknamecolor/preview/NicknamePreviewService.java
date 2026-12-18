@@ -56,7 +56,13 @@ public final class NicknamePreviewService {
                 return "";
             }
             Object users = invokeNoArgs(api, "getUsers");
+            if (users == null) {
+                return "";
+            }
             Object user = invokeOneArg(users, "uuid", UUID.class, player.getUniqueId());
+            if (user == null) {
+                return "";
+            }
 
             String direct = invokeString(user, "getPrefix");
             if (!direct.isBlank()) {
@@ -64,6 +70,9 @@ public final class NicknamePreviewService {
             }
 
             Object groups = invokeNoArgs(user, "getGroups");
+            if (groups == null) {
+                return "";
+            }
             Object ordered = invokeNoArgs(groups, "worstToBest");
             Object value = unwrapValue(ordered);
             Object first = firstValue(value);

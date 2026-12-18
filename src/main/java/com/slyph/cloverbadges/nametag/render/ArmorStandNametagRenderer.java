@@ -19,21 +19,26 @@ public final class ArmorStandNametagRenderer extends AbstractNametagRenderer {
         this.armorStand = armorStand;
         this.yOffset = yOffset;
 
-        armorStand.setPersistent(false);
-        armorStand.setGravity(false);
-        armorStand.setVisible(false);
-        armorStand.setMarker(true);
-        armorStand.setSmall(true);
-        armorStand.setBasePlate(false);
-        armorStand.setArms(false);
-        armorStand.setCustomNameVisible(true);
-        armorStand.setSilent(true);
-        armorStand.setInvulnerable(true);
-        armorStand.setCollidable(false);
-        armorStand.customName(Component.empty());
         try {
-            armorStand.setVisibleByDefault(false);
-        } catch (Throwable ignored) {
+            armorStand.setPersistent(false);
+            armorStand.setGravity(false);
+            armorStand.setVisible(false);
+            armorStand.setMarker(true);
+            armorStand.setSmall(true);
+            armorStand.setBasePlate(false);
+            armorStand.setArms(false);
+            armorStand.setCustomNameVisible(true);
+            armorStand.setSilent(true);
+            armorStand.setInvulnerable(true);
+            armorStand.setCollidable(false);
+            armorStand.customName(Component.empty());
+            try {
+                armorStand.setVisibleByDefault(false);
+            } catch (Throwable ignored) {
+            }
+        } catch (RuntimeException | Error failure) {
+            remove();
+            throw failure;
         }
     }
 

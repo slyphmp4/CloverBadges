@@ -5,6 +5,7 @@ import com.slyph.cloverbadges.badge.BadgeRegistry;
 import com.slyph.cloverbadges.command.BadgeCommand;
 import com.slyph.cloverbadges.command.BadgeTabCompleter;
 import com.slyph.cloverbadges.config.ConfigManager;
+import com.slyph.cloverbadges.gui.BadgeMenuHolder;
 import com.slyph.cloverbadges.gui.BadgeMenuListener;
 import com.slyph.cloverbadges.gui.BadgeMenuManager;
 import com.slyph.cloverbadges.gui.action.BadgeActionExecutor;
@@ -83,7 +84,7 @@ public final class CloverBadges extends JavaPlugin {
         badgeCommand.setTabCompleter(new BadgeTabCompleter(badgeService, nicknameColorService, messageColorService));
 
         getServer().getPluginManager().registerEvents(new PlayerListener(this, badgeService, nicknameColorService, messageColorService, nametagService), this);
-        getServer().getPluginManager().registerEvents(new BadgeMenuListener(menuManager), this);
+        getServer().getPluginManager().registerEvents(new BadgeMenuListener(this, menuManager), this);
         getServer().getServicesManager().register(BadgeApi.class, badgeService, this, ServicePriority.Normal);
 
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
@@ -99,6 +100,7 @@ public final class CloverBadges extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        closeMenus();
         if (cleanupTask != null) {
             cleanupTask.cancel();
         }
@@ -123,8 +125,17 @@ public final class CloverBadges extends JavaPlugin {
         getServer().getServicesManager().unregisterAll(this);
     }
 
+    private void closeMenus() {
+        for (var player : getServer().getOnlinePlayers()) {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof BadgeMenuHolder) {
+                player.closeInventory();
+            }
+        }
+    }
+
     public void reloadPlugin() {
         configManager.reload();
+        closeMenus();
         badgeRegistry.reload();
         nicknameColorService.reload();
         messageColorService.reload();
