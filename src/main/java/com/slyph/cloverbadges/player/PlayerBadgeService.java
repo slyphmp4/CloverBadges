@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -52,7 +53,10 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     public synchronized boolean grant(OfflinePlayer player, String badgeId, DurationParser.ParsedDuration duration) {
-        String id = badgeId.toLowerCase();
+        if (registry.get(badgeId).isEmpty()) {
+            return false;
+        }
+        String id = badgeId.toLowerCase(Locale.ROOT);
         if (!hasBadge(player, id) && getOwnedBadgeIds(player).size() >= maxOwnedBadges()) {
             return false;
         }
@@ -74,7 +78,7 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     public synchronized boolean revoke(OfflinePlayer player, String badgeId) {
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         if (registry.get(id).isEmpty()) {
             return false;
         }
@@ -107,7 +111,7 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     public synchronized boolean select(OfflinePlayer player, String badgeId) {
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         if (!hasBadge(player, id)) {
             return false;
         }
@@ -128,7 +132,7 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     public synchronized BadgeToggleResult toggleDisplay(OfflinePlayer player, String badgeId) {
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         if (!hasBadge(player, id)) {
             return BadgeToggleResult.NOT_OWNED;
         }
@@ -191,7 +195,7 @@ public final class PlayerBadgeService implements BadgeApi {
         int maxBadges = maxVisibleBadges();
         if (!playerData.selectedBadges().isEmpty()) {
             return playerData.selectedBadges().stream()
-                    .map(String::toLowerCase)
+                    .map(id -> id.toLowerCase(Locale.ROOT))
                     .filter(owned::contains)
                     .sorted(badgeComparator())
                     .limit(maxBadges)
@@ -250,7 +254,7 @@ public final class PlayerBadgeService implements BadgeApi {
         if (badgeId == null) {
             return false;
         }
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         Optional<BadgeDefinition> optionalDefinition = registry.get(id);
         if (optionalDefinition.isEmpty()) {
             return false;
@@ -293,7 +297,7 @@ public final class PlayerBadgeService implements BadgeApi {
         if (badgeId == null || registry.get(badgeId).isEmpty()) {
             return 0L;
         }
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
 
         BadgeGrant grant = ensure(player).grants().get(id);
         if (grant != null && !grant.expired(System.currentTimeMillis())) {
@@ -431,7 +435,7 @@ public final class PlayerBadgeService implements BadgeApi {
             return false;
         }
 
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         BadgeGrant grant = playerData.grants().get(id);
         if (grant != null && !grant.expired(System.currentTimeMillis())) {
             return true;
@@ -441,18 +445,18 @@ public final class PlayerBadgeService implements BadgeApi {
             return false;
         }
 
-        OfflinePlayer player = plugin.getServer().getOfflinePlayer(uuid);
         BadgeDefinition definition = registry.get(id).orElseThrow();
-        Player online = player.getPlayer();
-        if (definition.hasPermissionSource() && online != null && online.hasPermission(definition.permission())) {
-            return true;
+        if (definition.hasPermissionSource()) {
+            Player online = plugin.getServer().getPlayer(uuid);
+            if (online == null || online.hasPermission(definition.permission())) {
+                return true;
+            }
         }
-
-        return id.equals(newcomerBadgeId()) && isNewcomerEligibleByTime(player);
+        return id.equals(newcomerBadgeId()) && newcomerRemaining(playerData.firstSeen()) > 0L;
     }
 
     private boolean isAutomaticDisplayEnabledForSource(OfflinePlayer player, String badgeId) {
-        String id = badgeId.toLowerCase();
+        String id = badgeId.toLowerCase(Locale.ROOT);
         if (!id.equals(newcomerBadgeId()) || plugin.getConfig().getBoolean("newcomer.auto-display", true)) {
             return true;
         }
@@ -477,6 +481,10 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     private long getNewcomerRawRemainingMillis(OfflinePlayer player) {
+        return newcomerRemaining(ensure(player).firstSeen());
+    }
+
+    private long newcomerRemaining(long firstSeen) {
         if (!plugin.getConfig().getBoolean("newcomer.enabled", true)) {
             return 0L;
         }
@@ -485,8 +493,8 @@ public final class PlayerBadgeService implements BadgeApi {
         if (duration.permanent()) {
             return Long.MAX_VALUE;
         }
-        long firstSeen = ensure(player).firstSeen();
-        return Math.max(0L, firstSeen + duration.millis() - System.currentTimeMillis());
+        long elapsed = Math.max(0L, System.currentTimeMillis() - firstSeen);
+        return Math.max(0L, duration.millis() - elapsed);
     }
 
     private Comparator<String> badgeComparator() {
@@ -518,6 +526,6 @@ public final class PlayerBadgeService implements BadgeApi {
     }
 
     private String newcomerBadgeId() {
-        return plugin.getConfig().getString("newcomer.badge-id", "newcomer").toLowerCase();
+        return plugin.getConfig().getString("newcomer.badge-id", "newcomer").toLowerCase(Locale.ROOT);
     }
 }

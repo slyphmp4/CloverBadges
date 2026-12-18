@@ -1,6 +1,7 @@
 package com.slyph.cloverbadges.config;
 
 import com.slyph.cloverbadges.CloverBadges;
+import com.slyph.cloverbadges.storage.YamlFiles;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -57,16 +58,26 @@ public final class ConfigManager {
     }
 
     public void reload() {
+        YamlFiles.load(new File(plugin.getDataFolder(), "config.yml"));
+        YamlConfiguration nextBadges = YamlFiles.load(badgesFile);
+        YamlConfiguration nextMessages = YamlFiles.load(messagesFile);
+        YamlConfiguration nextNicknameColors = YamlFiles.load(nicknameColorsFile);
+        YamlConfiguration nextMessageColors = YamlFiles.load(messageColorsFile);
+        YamlConfiguration nextGui = YamlFiles.load(guiFile);
+
         plugin.reloadConfig();
         plugin.getConfig().options().copyDefaults(true);
         plugin.saveConfig();
 
-        badges = loadWithDefaults(badgesFile, "badges.yml");
-        messages = loadWithDefaults(messagesFile, "messages.yml");
-        nicknameColors = loadWithDefaults(nicknameColorsFile, "nickname-colors.yml");
-        messageColors = loadWithDefaults(messageColorsFile, "message-colors.yml");
+        migrateBadgeKeys(nextBadges);
+        migrateMessageKeys(nextMessages);
+        migrateNicknameColorKeys(nextNicknameColors);
+        badges = applyDefaults(nextBadges, badgesFile, "badges.yml");
+        messages = applyDefaults(nextMessages, messagesFile, "messages.yml");
+        nicknameColors = applyDefaults(nextNicknameColors, nicknameColorsFile, "nickname-colors.yml");
+        messageColors = applyDefaults(nextMessageColors, messageColorsFile, "message-colors.yml");
 
-        gui = YamlConfiguration.loadConfiguration(guiFile);
+        gui = nextGui;
         migrateGuiKeys(gui);
         boolean migratedBadgeGui = migrateBadgeGuiSettings();
         gui = applyDefaults(gui, guiFile, "gui.yml");
@@ -78,20 +89,6 @@ public final class ConfigManager {
                 plugin.getLogger().warning("Failed to migrate badge GUI settings from badges.yml: " + exception.getMessage());
             }
         }
-    }
-
-    private YamlConfiguration loadWithDefaults(File file, String resourceName) {
-        YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
-        if (resourceName.equals("badges.yml")) {
-            migrateBadgeKeys(configuration);
-        }
-        if (resourceName.equals("messages.yml")) {
-            migrateMessageKeys(configuration);
-        }
-        if (resourceName.equals("nickname-colors.yml")) {
-            migrateNicknameColorKeys(configuration);
-        }
-        return applyDefaults(configuration, file, resourceName);
     }
 
     private YamlConfiguration applyDefaults(YamlConfiguration configuration, File file, String resourceName) {

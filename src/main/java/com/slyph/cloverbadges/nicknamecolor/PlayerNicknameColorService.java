@@ -148,12 +148,22 @@ public final class PlayerNicknameColorService {
             saveIfConfigured();
         }
         String id = selectedColors.get(uuid);
-        if (id == null || registry.get(id).isEmpty() || !hasColorInternal(uuid, id, System.currentTimeMillis())) {
+        if (id == null || !hasColorInternal(uuid, id, System.currentTimeMillis())) {
             if (id != null) {
                 selectedColors.remove(uuid);
                 saveIfConfigured();
             }
             return Optional.empty();
+        }
+        var definition = registry.get(id).orElse(null);
+        if (definition == null) {
+            return Optional.empty();
+        }
+        if (definition.hasPermission()) {
+            Player online = player instanceof Player current ? current : player.getPlayer();
+            if (online == null || !isAvailable(online, definition)) {
+                return Optional.empty();
+            }
         }
         return Optional.of(id);
     }
@@ -307,13 +317,12 @@ public final class PlayerNicknameColorService {
             if (playerGrants == null) {
                 continue;
             }
-            changed |= playerGrants.entrySet().removeIf(entry -> registry.get(entry.getKey()).isEmpty() || entry.getValue().expired(now));
+            changed |= playerGrants.entrySet().removeIf(entry -> entry.getValue().expired(now));
             if (playerGrants.isEmpty()) {
                 grants.remove(uuid);
             }
         }
-        changed |= selectedColors.entrySet().removeIf(entry -> registry.get(entry.getValue()).isEmpty()
-                || !hasColorInternal(entry.getKey(), entry.getValue(), now));
+        changed |= selectedColors.entrySet().removeIf(entry -> !hasColorInternal(entry.getKey(), entry.getValue(), now));
         if (changed) {
             saveIfConfigured();
         }
