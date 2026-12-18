@@ -1,20 +1,22 @@
 package com.slyph.cloverbadges.head;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
 import com.slyph.cloverbadges.CloverBadges;
 import com.slyph.cloverbadges.config.ConfigManager;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.profile.PlayerTextures;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -36,6 +38,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class CustomHeadService {
+    private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+    private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
     private static final String BASE_API = "https://minecraft-heads.com/api/heads";
     private static final String PROFILE_NAME = "CloverBadge";
     private static final Pattern TEXTURE_URL_PATTERN = Pattern.compile("\\\"url\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"", Pattern.CASE_INSENSITIVE);
@@ -99,9 +103,7 @@ public final class CustomHeadService {
             return;
         }
 
-        Optional<TextureData> apiTexture = resolveTexture(minecraftHeadsName);
-        Optional<TextureData> fallbackTexture = textureFromValue(fallbackValue);
-        TextureData texture = apiTexture.orElseGet(() -> fallbackTexture.orElse(null));
+        TextureData texture = resolveTexture(minecraftHeadsName).or(() -> textureFromValue(fallbackValue)).orElse(null);
         if (texture == null) {
             return;
         }
@@ -219,9 +221,12 @@ public final class CustomHeadService {
         if (settings.demo()) {
             url += "&demo=true";
         }
-        YamlConfiguration response = fetch(url, settings);
+        HeadsResponse response = fetch(url, settings);
         List<Integer> result = new ArrayList<>();
-        for (Map<?, ?> entry : response.getMapList("data")) {
+        for (Map<?, ?> entry : response.data()) {
+            if (entry == null) {
+                continue;
+            }
             Object id = entry.get("id");
             if (id instanceof Number number) {
                 result.add(number.intValue());
@@ -253,13 +258,16 @@ public final class CustomHeadService {
                 url.append("&demo=true");
             }
 
-            YamlConfiguration response = fetch(url.toString(), settings);
-            List<Map<?, ?>> data = response.getMapList("data");
+            HeadsResponse response = fetch(url.toString(), settings);
+            List<Map<String, Object>> data = response.data();
             if (data.isEmpty()) {
                 break;
             }
 
             for (Map<?, ?> entry : data) {
+                if (entry == null) {
+                    continue;
+                }
                 String name = firstString(entry, "n", "name");
                 if (name == null) {
                     continue;
@@ -278,15 +286,16 @@ public final class CustomHeadService {
                 }
             }
 
-            if (response.getBoolean("meta.data_limited", false) || data.size() < 10000) {
+            if (response.limited() || data.size() < 10000) {
                 break;
             }
             page++;
         }
     }
 
-    private YamlConfiguration fetch(String url, ApiSettings settings) throws IOException {
-        URLConnection connection = URI.create(url).toURL().openConnection();
+    private HeadsResponse fetch(String url, ApiSettings settings) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(settings.connectTimeoutMs());
         connection.setReadTimeout(settings.readTimeoutMs());
         connection.setRequestProperty("Accept", "application/json");
@@ -295,22 +304,39 @@ public final class CustomHeadService {
             connection.setRequestProperty("api-key", settings.apiKey());
         }
 
-        StringBuilder body = new StringBuilder();
-        try (InputStreamReader reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
-            char[] buffer = new char[8192];
-            int read;
-            while ((read = reader.read(buffer)) >= 0) {
-                body.append(buffer, 0, read);
-            }
-        }
-
-        YamlConfiguration configuration = new YamlConfiguration();
         try {
-            configuration.loadFromString(body.toString());
-        } catch (InvalidConfigurationException exception) {
-            throw new IOException("invalid API response", exception);
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw new IOException("HTTP " + status);
+            }
+            try (InputStream input = connection.getInputStream()) {
+                byte[] body = input.readNBytes(MAX_RESPONSE_BYTES + 1);
+                if (body.length > MAX_RESPONSE_BYTES) {
+                    throw new IOException("API response too large");
+                }
+                return parseResponse(new String(body, StandardCharsets.UTF_8));
+            }
+        } finally {
+            connection.disconnect();
         }
-        return configuration;
+    }
+
+    private static HeadsResponse parseResponse(String body) throws IOException {
+        try {
+            HeadsResponse response = JSON.fromJson(body, HeadsResponse.class);
+            if (response == null || response.data() == null) {
+                throw new IOException("Missing API data");
+            }
+            return response;
+        } catch (JsonParseException exception) {
+            throw new IOException("Invalid API response", exception);
+        }
+    }
+
+    private record HeadsResponse(List<Map<String, Object>> data, Map<String, Object> meta) {
+        boolean limited() {
+            return meta != null && Boolean.parseBoolean(String.valueOf(meta.get("data_limited")));
+        }
     }
 
     private Set<String> collectConfiguredNames() {
@@ -412,8 +438,11 @@ public final class CustomHeadService {
         try {
             URI uri = URI.create(candidate);
             String host = uri.getHost();
-            String path = uri.getPath();
-            if (host == null || !host.equalsIgnoreCase("textures.minecraft.net") || path == null || !path.startsWith("/texture/")) {
+            String path = uri.getRawPath();
+            if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    || !"textures.minecraft.net".equalsIgnoreCase(host) || uri.getRawUserInfo() != null
+                    || uri.getPort() != -1 || path == null || !path.startsWith("/texture/")
+                    || !TEXTURE_HASH_PATTERN.matcher(path.substring("/texture/".length())).matches()) {
                 return Optional.empty();
             }
             return Optional.of("https://textures.minecraft.net" + path);
