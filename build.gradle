@@ -3,32 +3,32 @@ plugins {
 }
 
 group = 'com.slyph'
-version = '1.14.4'
+version = '1.15.0'
 
-def paperApiVersion = providers.gradleProperty('paperApiVersion').getOrElse('26.3.build.253-stable')
+def paperApiVersion = providers.gradleProperty('paperApiVersion').getOrElse('26.4.build.71-alpha')
 def pluginVersion = version.toString()
 
 repositories {
     mavenCentral()
     maven {
         name = 'papermc'
+        content {
+            includeGroup 'io.papermc.paper'
+            includeGroup 'com.mojang'
+            includeGroup 'net.md-5'
+        }
         url = 'https://repo.papermc.io/repository/maven-public/'
     }
     maven {
         name = 'placeholderapi'
+        content { includeModule 'me.clip', 'placeholderapi' }
         url = 'https://repo.extendedclip.com/releases/'
-    }
-    maven {
-        name = 'jitpack'
-        url = 'https://jitpack.io'
     }
 }
 
 dependencies {
     compileOnly "io.papermc.paper:paper-api:${paperApiVersion}"
     compileOnly 'me.clip:placeholderapi:2.12.3'
-    compileOnly 'com.github.NEZNAMY:TAB-API:6.1.2'
-    compileOnly 'org.projectlombok:lombok:1.18.42'
 }
 
 java {

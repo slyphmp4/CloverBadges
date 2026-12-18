@@ -6,6 +6,7 @@ import com.slyph.cloverbadges.message.MessageService;
 import com.slyph.cloverbadges.messagecolor.PlayerMessageColorService;
 import com.slyph.cloverbadges.nicknamecolor.PlayerNicknameColorService;
 import com.slyph.cloverbadges.player.PlayerBadgeService;
+import com.slyph.cloverbadges.storage.YamlFiles;
 import com.slyph.cloverbadges.util.DurationParser;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -15,6 +16,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -58,7 +60,7 @@ public final class BadgeCommand implements CommandExecutor {
             return true;
         }
 
-        return switch (args[0].toLowerCase()) {
+        return switch (args[0].toLowerCase(Locale.ROOT)) {
             case "give" -> give(sender, args);
             case "remove" -> remove(sender, args);
             case "reload" -> reload(sender);
@@ -86,7 +88,7 @@ public final class BadgeCommand implements CommandExecutor {
         }
 
         String category = normalizeCategory(args[2]);
-        String id = args[3].toLowerCase();
+        String id = args[3].toLowerCase(Locale.ROOT);
         Optional<DurationParser.ParsedDuration> parsed = DurationParser.parse(args.length >= 5 ? args[4] : "permanent");
         if (parsed.isEmpty()) {
             messages.send(sender, "invalid-duration");
@@ -223,7 +225,7 @@ public final class BadgeCommand implements CommandExecutor {
         }
 
         String category = normalizeCategory(args[2]);
-        String id = args[3].toLowerCase();
+        String id = args[3].toLowerCase(Locale.ROOT);
         return switch (category) {
             case "badge" -> removeBadge(sender, target, id);
             case "paint" -> removePaint(sender, target, id);
@@ -315,8 +317,13 @@ public final class BadgeCommand implements CommandExecutor {
             messages.send(sender, "no-permission");
             return true;
         }
-        plugin.reloadPlugin();
-        messages.send(sender, "reload");
+        try {
+            plugin.reloadPlugin();
+            messages.send(sender, "reload");
+        } catch (YamlFiles.LoadException exception) {
+            plugin.getLogger().warning(exception.getMessage());
+            messages.send(sender, "reload-failed", Map.of("file", exception.fileName()));
+        }
         return true;
     }
 
@@ -341,7 +348,7 @@ public final class BadgeCommand implements CommandExecutor {
     }
 
     private String normalizeCategory(String input) {
-        String category = input == null ? "" : input.toLowerCase().replace("_", "").replace("-", "");
+        String category = input == null ? "" : input.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
         return switch (category) {
             case "messagepaint", "messagecolor", "chatpaint", "chatcolor" -> "messagepaint";
             default -> category;

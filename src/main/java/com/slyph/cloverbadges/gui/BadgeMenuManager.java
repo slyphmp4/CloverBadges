@@ -54,8 +54,14 @@ public final class BadgeMenuManager {
         this.customHeadService = customHeadService;
     }
 
+    private boolean canUseMenu(Player player) {
+        return player.hasPermission("cloverbadges.use") && player.hasPermission("cloverbadges.menu");
+    }
+
     public void open(Player player) {
-        open(player, MenuPage.BADGES);
+        if (canUseMenu(player)) {
+            open(player, MenuPage.BADGES);
+        }
     }
 
     private void open(Player player, MenuPage page) {
@@ -92,7 +98,8 @@ public final class BadgeMenuManager {
     }
 
     public void handleClick(Player player, BadgeMenuHolder holder, int rawSlot, ClickType clickType) {
-        if (!holder.playerId().equals(player.getUniqueId()) || holder.getInventory() == null) {
+        if (!canUseMenu(player) || !holder.playerId().equals(player.getUniqueId()) || holder.getInventory() == null
+                || rawSlot < 0 || rawSlot >= holder.getInventory().getSize()) {
             return;
         }
 
@@ -191,7 +198,7 @@ public final class BadgeMenuManager {
         }
 
         String badgeId = holder.badgeAt(rawSlot);
-        if (badgeId == null) {
+        if (badgeId == null || !badgeService.hasBadge(player, badgeId)) {
             return;
         }
         int owned = badgeService.getOwnedBadgeIds(player).size();
@@ -610,10 +617,12 @@ public final class BadgeMenuManager {
     }
 
     private String nicknameColorPlaceholders(String input, Player player, NicknameColorDefinition definition, boolean selected, boolean available) {
-        return (input == null ? "" : input)
-                .replace("{color_id}", definition.id())
+        String text = input == null ? "" : input;
+        if (text.contains("{preview}")) {
+            text = text.replace("{preview}", paintService.preview(player, definition));
+        }
+        return text.replace("{color_id}", definition.id())
                 .replace("{color_name}", definition.name())
-                .replace("{preview}", paintService.preview(player, definition))
                 .replace("{remaining}", paintService.formatRemaining(player, definition.id()))
                 .replace("{selected}", Boolean.toString(selected))
                 .replace("{available}", Boolean.toString(available))
@@ -622,10 +631,12 @@ public final class BadgeMenuManager {
     }
 
     private String messageColorPlaceholders(String input, Player player, MessageColorDefinition definition, boolean selected, boolean available) {
-        return (input == null ? "" : input)
-                .replace("{color_id}", definition.id())
+        String text = input == null ? "" : input;
+        if (text.contains("{preview}")) {
+            text = text.replace("{preview}", messageColorService.preview(definition));
+        }
+        return text.replace("{color_id}", definition.id())
                 .replace("{color_name}", definition.name())
-                .replace("{preview}", messageColorService.preview(definition))
                 .replace("{remaining}", messageColorService.formatRemaining(player, definition.id()))
                 .replace("{selected}", Boolean.toString(selected))
                 .replace("{available}", Boolean.toString(available))
@@ -724,6 +735,6 @@ public final class BadgeMenuManager {
             return fallback;
         }
         Material material = Material.matchMaterial(name.toUpperCase(Locale.ROOT));
-        return material == null ? fallback : material;
+        return material == null || !material.isItem() || material.isAir() ? fallback : material;
     }
 }

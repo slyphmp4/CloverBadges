@@ -7,7 +7,7 @@
 [![Build](https://github.com/slyphmp4/CloverBadges/actions/workflows/build.yml/badge.svg)](https://github.com/slyphmp4/CloverBadges/actions/workflows/build.yml)
 [![Latest Release](https://img.shields.io/github/v/release/slyphmp4/CloverBadges?include_prereleases&style=flat-square)](https://github.com/slyphmp4/CloverBadges/releases)
 [![Java](https://img.shields.io/badge/Java-25-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Paper API](https://img.shields.io/badge/Paper_API-26.3-2C2C2C?style=flat-square)](https://papermc.io/)
+[![Paper API](https://img.shields.io/badge/Paper_API-26.4-2C2C2C?style=flat-square)](https://papermc.io/)
 [![PlaceholderAPI](https://img.shields.io/badge/PlaceholderAPI-optional-4B8BBE?style=flat-square)](https://www.spigotmc.org/resources/placeholderapi.6245/)
 
 [Releases](https://github.com/slyphmp4/CloverBadges/releases) · [Builds](https://github.com/slyphmp4/CloverBadges/actions) · [Issues](https://github.com/slyphmp4/CloverBadges/issues)
@@ -28,7 +28,6 @@ It started as a badge system, but now combines several related features in one c
 - message color gradients/styles for chat integrations;
 - a configurable inventory GUI;
 - PlaceholderAPI support;
-- gradient nametags with TAB integration;
 - temporary and permanent cosmetic grants;
 - permission-aware commands and tab completion;
 - YAML-based persistent player data;
@@ -54,7 +53,6 @@ The default configuration allows up to **2 active badges** and **10 owned badges
 - [GUI](#gui)
 - [Newcomer system](#newcomer-system)
 - [First-join message color](#first-join-message-color)
-- [Nametags](#nametags)
 - [PlaceholderAPI](#placeholderapi)
 - [Java API](#java-api)
 - [Data storage](#data-storage)
@@ -93,8 +91,7 @@ Nickname colors support:
 - optional permission requirements;
 - temporary or permanent ownership;
 - a configurable starter color;
-- PlaceholderAPI output for external chat/tab systems;
-- gradient nametag rendering.
+- PlaceholderAPI output for chat and player list plugins.
 
 ### Message colors
 
@@ -151,17 +148,22 @@ The `&RRGGBB` format is normalized internally and parsed through Adventure seria
 | Component | Version / status |
 | --- | --- |
 | Java | **25** |
-| Minecraft / Paper | **26.2 and 26.3**, Java 25 |
-| Compile API | `26.3.build.253-stable` |
+| Minecraft / Paper | **26.4**, also tested on 26.3 and 26.2 |
+| Compile API | `26.4.build.71-alpha` |
 | PlaceholderAPI | Optional, recommended |
-| TAB | Optional, used by the nametag bridge |
 | UltraPermissions | Optional soft dependency / permission manager |
 
-The plugin is compiled against the pinned Paper API 26.3 build 253 and uses Adventure components, including inventory titles. The same production JAR is exercised on Paper 26.2 and 26.3 by the runtime smoke tests.
+Paper 26.4 build 71 is an alpha build. Use Java 25 and test an isolated copy of your server first. Fabric needs a Bukkit/Paper bridge. The local test setup uses Cardboard 26.4.1 for Minecraft 26.4, Fabric Loader 0.20.1 and Fabric API 0.169.4+26.4. See [validation results and limits](VALIDATION.md).
 
-Fabric requires a compatible Bukkit/Paper bridge such as Cardboard. A separate local run on Cardboard 26.3.0 passed using the existing AUTO → ArmorStand nametag fallback. See [validation results and limits](VALIDATION.md).
+CloverBadges exposes badge and color placeholders through PlaceholderAPI 2.12.3. You can use those placeholders in TAB or another compatible plugin. The plugin keeps the existing Bukkit metadata value `api-version: '1.16'`. The runtime still requires a compatible Paper API and Java 25.
 
-`plugin.yml` currently declares `api-version: 1.16`.
+### Upgrading from 1.14.4
+
+Stop the server and back up the entire `plugins/CloverBadges` folder. Replace the old plugin JAR, keep the folder and start the server. No data conversion command is required. If the plugin reports a damaged player file, repair the named file or restore it from the backup before restarting. A failed YAML parse on `/badge reload` leaves the active configuration in place.
+
+CloverBadges no longer replaces the name above a player. An existing `nametag` section in `config.yml` is ignored and can be left in place. Chat, player list and menu colors keep their existing settings.
+
+Permission-gated colors are hidden while the permission is absent. Selections return when access is restored, provided the grant is still valid. The menu closes on successful reload. A badge must still belong to the player when its configured click action runs.
 
 ---
 
@@ -170,10 +172,9 @@ Fabric requires a compatible Bukkit/Paper bridge such as Cardboard. A separate l
 1. Download the latest `CloverBadges-<version>.jar` from [GitHub Releases](https://github.com/slyphmp4/CloverBadges/releases).
 2. Place the JAR into your server's `plugins` directory.
 3. Install PlaceholderAPI if you want to use CloverBadges placeholders in chat, TAB or other plugins.
-4. Install TAB if you want CloverBadges to use the TAB nametag bridge.
-5. Start or restart the server.
-6. Configure the generated files in `plugins/CloverBadges/`.
-7. Run `/badge reload` after configuration changes that do not require a full restart.
+4. Start or restart the server.
+5. Configure the generated files in `plugins/CloverBadges/`.
+6. Run `/badge reload` after configuration changes that do not require a full restart.
 
 ---
 
@@ -317,7 +318,7 @@ CloverBadges creates several configuration files.
 
 | File | Purpose |
 | --- | --- |
-| `config.yml` | Global behavior, newcomer settings, limits, nametags, storage and external API settings |
+| `config.yml` | Global behavior, newcomer settings, limits, storage and external API settings |
 | `badges.yml` | Badge definitions |
 | `nickname-colors.yml` | Nickname gradient definitions and starter settings |
 | `message-colors.yml` | Message gradient/style definitions |
@@ -530,38 +531,17 @@ Set `auto-select: true` if the granted color should immediately become the playe
 
 ---
 
-## Nametags
-
-CloverBadges includes a custom nametag system, primarily for gradient nicknames.
-
-Default settings:
-
-```yaml
-nametag:
-  enabled: true
-  only-for-gradients: true
-  renderer: "AUTO"
-  hide-vanilla-with-tab: true
-  use-tab-prefix-suffix: true
-  armor-stand-fallback: true
-  refresh-interval-ticks: 10
-```
-
-The implementation contains both TextDisplay and ArmorStand renderers. `AUTO` allows CloverBadges to choose the appropriate rendering path, while the ArmorStand renderer can be used as a fallback.
-
-When TAB is installed, CloverBadges can use its API bridge to hide the vanilla nametag and preserve TAB prefix/suffix information around the custom display.
-
----
-
 ## PlaceholderAPI
 
 PlaceholderAPI support is registered automatically when PlaceholderAPI is enabled on the server.
 
-Identifier:
+To show badges after a group prefix, place `%cloverbadges_badge_spaced%` between the prefix and the nickname in your chat or TAB format. For example, with a literal group prefix you can use the following format.
 
 ```text
-cloverbadges
+[Group] %cloverbadges_badge_spaced%%cloverbadges_colored_nickname%
 ```
+
+The badge adds a trailing space only when present. Replace `[Group]` with the prefix placeholder from your permissions plugin.
 
 ### Badge placeholders
 
@@ -755,12 +735,6 @@ src/main/java/com/slyph/cloverbadges/messagecolor/MessageColorRegistry.java
 src/main/java/com/slyph/cloverbadges/messagecolor/PlayerMessageColorService.java
 src/main/java/com/slyph/cloverbadges/messagecolor/render/MessageGradientRenderer.java
 src/main/java/com/slyph/cloverbadges/messagecolor/storage/MessageColorStore.java
-src/main/java/com/slyph/cloverbadges/nametag/NametagService.java
-src/main/java/com/slyph/cloverbadges/nametag/integration/TabNametagBridge.java
-src/main/java/com/slyph/cloverbadges/nametag/render/AbstractNametagRenderer.java
-src/main/java/com/slyph/cloverbadges/nametag/render/ArmorStandNametagRenderer.java
-src/main/java/com/slyph/cloverbadges/nametag/render/NametagRenderer.java
-src/main/java/com/slyph/cloverbadges/nametag/render/TextDisplayNametagRenderer.java
 src/main/java/com/slyph/cloverbadges/nicknamecolor/NicknameColorDefinition.java
 src/main/java/com/slyph/cloverbadges/nicknamecolor/NicknameColorGrant.java
 src/main/java/com/slyph/cloverbadges/nicknamecolor/NicknameColorRegistry.java
@@ -775,6 +749,7 @@ src/main/java/com/slyph/cloverbadges/player/PlayerBadgeData.java
 src/main/java/com/slyph/cloverbadges/player/PlayerBadgeService.java
 src/main/java/com/slyph/cloverbadges/storage/AsyncYamlWriter.java
 src/main/java/com/slyph/cloverbadges/storage/PlayerDataStore.java
+src/main/java/com/slyph/cloverbadges/storage/YamlFiles.java
 src/main/java/com/slyph/cloverbadges/util/ColorUtil.java
 src/main/java/com/slyph/cloverbadges/util/DurationParser.java
 src/main/resources/badges.yml
@@ -809,7 +784,7 @@ CloverBadges uses Gradle.
 ### Requirements
 
 - JDK 25
-- Gradle 9.1.0, provided by the checksum-verified wrapper
+- Gradle 9.9.4, provided by the checksum-verified wrapper
 - Git
 
 Clone the repository:
@@ -831,13 +806,11 @@ The compiled JAR will be created in:
 build/libs/CloverBadges-<version>.jar
 ```
 
-Current production dependencies are compile-only. Lombok supplies annotations used by TAB API; annotation processing is not enabled and no dependency is bundled in the plugin:
+The two production dependencies are compile-only. The plugin JAR contains only CloverBadges classes and resources.
 
 ```gradle
-compileOnly 'io.papermc.paper:paper-api:26.3.build.253-stable'
+compileOnly 'io.papermc.paper:paper-api:26.4.build.71-alpha'
 compileOnly 'me.clip:placeholderapi:2.12.3'
-compileOnly 'com.github.NEZNAMY:TAB-API:6.1.2'
-compileOnly 'org.projectlombok:lombok:1.18.42'
 ```
 
 ### Compatibility checks
@@ -848,27 +821,30 @@ Build and prepare the disposable test plugin:
 ./gradlew clean build smokeTestJar --warning-mode=fail
 ```
 
-Run the exact same production JAR on both supported runtimes:
+Use the same production JAR on all three server versions.
 
 ```bash
 python3 scripts/run_smoke.py --minecraft 26.2 --build 110
-python3 scripts/run_smoke.py --minecraft 26.3 --build 253
-python3 scripts/run_smoke.py --minecraft 26.3 --build 253 --placeholderapi --tab
+python3 scripts/run_smoke.py --minecraft 26.3 --build 277
+python3 scripts/run_smoke.py --minecraft 26.3 --build 277 --placeholderapi --tab
+python3 scripts/run_smoke.py --minecraft 26.4 --build 71
+python3 scripts/run_smoke.py --minecraft 26.4 --build 71 --placeholderapi --tab
 ```
 
-Each invocation creates an isolated server bound to localhost, verifies the official Paper download checksum, runs the feature checks, shuts down, and starts again to verify saved ownership, selections and expiry. An existing nonempty directory is rejected. The integration flags download the full checksum-verified PlaceholderAPI 2.12.3 and TAB 6.2.1 releases. Additional integration JARs can be supplied with repeated `--plugin` arguments. Windows builds use `gradlew.bat`.
+Each invocation creates an isolated server bound to localhost, verifies the official Paper download checksum, runs the feature checks, shuts down, and starts again to verify saved ownership, selections and expiry. An existing nonempty directory is rejected. The integration flags download the full checksum-verified PlaceholderAPI 2.12.3 and TAB 6.3.0 releases. Additional integration JARs can be supplied with repeated `--plugin` arguments. Windows builds use `gradlew.bat`.
 
 The separate `CloverBadgesSmokeTest` JAR is a test fixture and must only be used on disposable servers. It requires `-Dcloverbadges.smoke=true` and shuts the test server down after each phase. It is never included in the production JAR.
 
-The fixture checks live item metadata and serialization, custom heads, all three menu pages, both nametag entity renderers, permissions, reload, optional PlaceholderAPI integration, and persistent data after a restart. Menu interactions use a synthetic player; the renderer check creates a disconnected server-side player. Actual client rendering, network visibility, and TAB's behavior for connected players still require an in-game check.
+The fixture checks live item metadata and serialization, custom heads, all three menus, permissions, reload, optional PlaceholderAPI output and persistent data after a restart. It verifies the order of the prefix, badge and colored nickname, including spacing after expiry. Menu interactions use a synthetic player. Verify the final appearance in your chat and TAB formats with a connected client.
 
-Compile against the previous API as an additional source compatibility check:
+Check source compatibility with the earlier APIs.
 
 ```bash
+./gradlew clean build -PpaperApiVersion=26.3.build.277-stable
 ./gradlew clean build -PpaperApiVersion=26.2.build.110-stable
 ```
 
-The default build always targets the pinned 26.3 API. GitHub Actions runs the previous-API build and the runtime matrix on pushes and pull requests.
+The default build always targets the pinned 26.4 API. GitHub Actions runs the earlier API builds and the runtime matrix on pushes and pull requests.
 
 GitHub Actions automatically builds the project on pushes and pull requests to `main`.
 
@@ -902,16 +878,6 @@ This is expected when the sender does not have the corresponding admin permissio
 ### PlaceholderAPI placeholders return nothing
 
 Make sure PlaceholderAPI is installed and enabled before CloverBadges registers its expansion. Then verify the placeholder identifier is `cloverbadges`.
-
-### Gradient nickname is not visible in the nametag
-
-Check:
-
-- `nametag.enabled`;
-- whether the player actually has a selected gradient nickname color;
-- `nametag.only-for-gradients`;
-- TAB availability when `hide-vanilla-with-tab` is enabled;
-- the configured renderer and ArmorStand fallback settings.
 
 ### Message color is selected but chat text is unchanged
 

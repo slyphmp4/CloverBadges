@@ -3,6 +3,7 @@ package com.slyph.cloverbadges.messagecolor.storage;
 import com.slyph.cloverbadges.CloverBadges;
 import com.slyph.cloverbadges.messagecolor.MessageColorGrant;
 import com.slyph.cloverbadges.storage.AsyncYamlWriter;
+import com.slyph.cloverbadges.storage.YamlFiles;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -34,20 +35,14 @@ public final class MessageColorStore {
             return new Snapshot(selected, grants);
         }
 
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration yaml = YamlFiles.loadPlayers(file);
         ConfigurationSection players = yaml.getConfigurationSection("players");
         if (players == null) {
             return new Snapshot(selected, grants);
         }
 
         for (String rawUuid : players.getKeys(false)) {
-            UUID uuid;
-            try {
-                uuid = UUID.fromString(rawUuid);
-            } catch (IllegalArgumentException exception) {
-                continue;
-            }
-
+            UUID uuid = UUID.fromString(rawUuid);
             String base = "players." + rawUuid + ".";
             String selectedId = yaml.getString(base + "selected", "");
             if (selectedId != null && !selectedId.isBlank()) {

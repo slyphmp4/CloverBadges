@@ -20,13 +20,11 @@ public final class DurationParser {
         Matcher matcher = PART.matcher(value);
         long total = 0L;
         int end = 0;
-        boolean found = false;
 
-        while (matcher.find()) {
-            if (matcher.start() != end) {
+        while (end < value.length()) {
+            if (!matcher.region(end, value.length()).lookingAt()) {
                 return Optional.empty();
             }
-            found = true;
             long amount;
             try {
                 amount = Long.parseLong(matcher.group(1));
@@ -49,7 +47,7 @@ public final class DurationParser {
             end = matcher.end();
         }
 
-        if (!found || end != value.length() || total <= 0L) {
+        if (total <= 0L || total > Long.MAX_VALUE - System.currentTimeMillis()) {
             return Optional.empty();
         }
         return Optional.of(new ParsedDuration(false, total));

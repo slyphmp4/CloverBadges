@@ -11,7 +11,7 @@ import urllib.request
 import zipfile
 
 
-AGENT = "CloverBadgesTests/1.14.4 (https://github.com/slyphmp4/CloverBadges)"
+AGENT = "CloverBadgesTests/1.15.0 (https://github.com/slyphmp4/CloverBadges)"
 
 
 def download_release(repository, tag, name, destination):
@@ -61,7 +61,6 @@ def run_phase(args, directory, phase):
         "-Dcloverbadges.smoke=true",
         f"-Dcloverbadges.smoke.phase={phase}",
         f"-Dcloverbadges.smoke.plugins={','.join(args.expected_plugins)}",
-        f"-Dcloverbadges.smoke.allow-renderer-fallback={str(getattr(args, 'allow_renderer_fallback', False)).lower()}",
         "-jar",
         "paper.jar",
         "--nogui",
@@ -133,8 +132,11 @@ def main():
         shutil.copy2(jar.resolve(), plugins / jar.name)
     if args.placeholderapi:
         download_release("PlaceholderAPI/PlaceholderAPI", "2.12.3", "PlaceholderAPI-2.12.3.jar", plugins / "PlaceholderAPI-2.12.3.jar")
+        settings = plugins / "PlaceholderAPI" / "config.yml"
+        settings.parent.mkdir()
+        settings.write_text("check_updates: false\ncloud_enabled: false\n", encoding="utf-8")
     if args.tab:
-        download_release("NEZNAMY/TAB", "6.2.1", "TAB.v6.2.1.jar", plugins / "TAB-6.2.1.jar")
+        download_release("NEZNAMY/TAB", "6.3.0", "TAB.v6.3.0.jar", plugins / "TAB-6.3.0.jar")
     args.expected_plugins = []
     for jar in plugins.glob("*.jar"):
         with zipfile.ZipFile(jar) as archive:

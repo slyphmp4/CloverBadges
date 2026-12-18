@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,7 +30,7 @@ public final class BadgeRegistry {
 
         Map<String, BadgeDefinition> loaded = new LinkedHashMap<>();
         for (String key : section.getKeys(false)) {
-            String id = key.toLowerCase();
+            String id = key.toLowerCase(Locale.ROOT);
             String name = section.getString(key + ".name", id);
             String text = section.getString(key + ".text", "");
             String permission = section.getString(key + ".permission", "");
@@ -44,7 +45,7 @@ public final class BadgeRegistry {
         if (id == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(badges.get(id.toLowerCase()));
+        return Optional.ofNullable(badges.get(id.toLowerCase(Locale.ROOT)));
     }
 
     public boolean contains(String id) {

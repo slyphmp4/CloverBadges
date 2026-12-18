@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -36,32 +37,26 @@ public final class PlayerDataStore {
             return result;
         }
 
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration yaml = YamlFiles.loadPlayers(file);
         ConfigurationSection players = yaml.getConfigurationSection("players");
         if (players == null) {
             return result;
         }
 
         for (String rawUuid : players.getKeys(false)) {
-            UUID uuid;
-            try {
-                uuid = UUID.fromString(rawUuid);
-            } catch (IllegalArgumentException exception) {
-                continue;
-            }
-
+            UUID uuid = UUID.fromString(rawUuid);
             String path = "players." + rawUuid;
             long firstSeen = yaml.getLong(path + ".first-seen", 0L);
             Set<String> selectedBadges = new LinkedHashSet<>();
             for (String badgeId : yaml.getStringList(path + ".selected-badges")) {
                 if (badgeId != null && !badgeId.isBlank()) {
-                    selectedBadges.add(badgeId.toLowerCase());
+                    selectedBadges.add(badgeId.toLowerCase(Locale.ROOT));
                 }
             }
             if (selectedBadges.isEmpty()) {
                 String legacySelected = yaml.getString(path + ".selected", "");
                 if (legacySelected != null && !legacySelected.isBlank()) {
-                    selectedBadges.add(legacySelected.toLowerCase());
+                    selectedBadges.add(legacySelected.toLowerCase(Locale.ROOT));
                 }
             }
 
@@ -71,14 +66,14 @@ public final class PlayerDataStore {
             if (grantSection != null) {
                 for (String badgeId : grantSection.getKeys(false)) {
                     long expiresAt = grantSection.getLong(badgeId + ".expires-at", 0L);
-                    grants.put(badgeId.toLowerCase(), new BadgeGrant(expiresAt));
+                    grants.put(badgeId.toLowerCase(Locale.ROOT), new BadgeGrant(expiresAt));
                 }
             }
 
             Set<String> suppressedAutomaticBadges = new LinkedHashSet<>();
             for (String badgeId : yaml.getStringList(path + ".suppressed-automatic-badges")) {
                 if (badgeId != null && !badgeId.isBlank()) {
-                    suppressedAutomaticBadges.add(badgeId.toLowerCase());
+                    suppressedAutomaticBadges.add(badgeId.toLowerCase(Locale.ROOT));
                 }
             }
 

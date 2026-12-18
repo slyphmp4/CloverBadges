@@ -9,12 +9,9 @@ import com.slyph.cloverbadges.gui.BadgeMenuManager;
 import com.slyph.cloverbadges.gui.MenuPage;
 import com.slyph.cloverbadges.head.CustomHeadService;
 import com.slyph.cloverbadges.messagecolor.PlayerMessageColorService;
-import com.slyph.cloverbadges.nametag.NametagService;
-import com.slyph.cloverbadges.nametag.render.ArmorStandNametagRenderer;
-import com.slyph.cloverbadges.nametag.render.NametagRenderer;
-import com.slyph.cloverbadges.nametag.render.TextDisplayNametagRenderer;
 import com.slyph.cloverbadges.nicknamecolor.PlayerNicknameColorService;
 import com.slyph.cloverbadges.player.PlayerBadgeService;
+import com.slyph.cloverbadges.storage.YamlFiles;
 import com.slyph.cloverbadges.util.ColorUtil;
 import com.slyph.cloverbadges.util.DurationParser;
 import net.kyori.adventure.text.Component;
@@ -22,12 +19,10 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -35,13 +30,14 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -75,8 +71,8 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
         try {
             plugin = (CloverBadges) Bukkit.getPluginManager().getPlugin("CloverBadges");
             require(plugin != null && plugin.isEnabled(), "plugin enabled");
-            require(plugin.getDescription().getAuthors().contains("slyph"), "plugin author");
-            require("1.16".equals(plugin.getDescription().getAPIVersion()), "legacy api-version preserved");
+            require(plugin.getPluginMeta().getAuthors().contains("slyph"), "plugin author");
+            require("1.16".equals(plugin.getPluginMeta().getAPIVersion()), "legacy api-version preserved");
             for (String name : System.getProperty("cloverbadges.smoke.plugins", "").split(",")) {
                 if (!name.isBlank()) {
                     require(Bukkit.getPluginManager().isPluginEnabled(name), name + " enabled");
@@ -95,9 +91,11 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
                 exerciseState();
                 testMenus();
                 testHeads();
-                testRenderers();
                 testCompletion();
+                testPermissions();
+                testDurations();
                 testReload();
+                testDamagedData();
             } else {
                 throw new IllegalArgumentException("Unknown test phase: " + phase);
             }
@@ -212,11 +210,103 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
         require(count > 0, "menu contains items");
     }
 
+    private void testPermissions() {
+        Player player = player(PLAYER_ID, Set.of("*"));
+        Player restricted = player(PLAYER_ID, Set.of("cloverbadges.use"));
+        menus.open(player);
+        Inventory menu = openedInventory;
+        BadgeMenuHolder holder = (BadgeMenuHolder) menu.getHolder();
+        menus.handleClick(restricted, holder, 3, ClickType.LEFT);
+        require(openedInventory == menu, "revoked menu permission blocks navigation");
+        menus.handleClick(player(PLAYER_ID, Set.of("cloverbadges.menu")), holder, 5, ClickType.LEFT);
+        require(openedInventory == menu, "revoked use permission blocks navigation");
+        menus.handleClick(player(EXPIRING_ID, Set.of("*")), holder, 3, ClickType.LEFT);
+        require(openedInventory == menu, "another player cannot use the menu");
+        ConfigManager config = field(menus, "configManager", ConfigManager.class);
+        String badge = holder.badgeAt(20);
+        require(badge != null, "owned badge mapped to a menu slot");
+        String action = "badges." + badge + ".actions-inactive.left";
+        config.gui().set(action, List.of("[close]"));
+        require(badges.revoke(player, badge), "remove badge while menu is open");
+        menus.handleClick(player, holder, 20, ClickType.LEFT);
+        require(openedInventory == menu, "revoked badge actions ignored");
+        config.gui().set(action, null);
+        require(badges.grant(player, badge, DurationParser.parse("perm").orElseThrow())
+                && badges.select(player, badge), "reselect badge after menu check");
+        require(!badges.grant(player, "not_defined", DurationParser.parse("perm").orElseThrow()),
+                "undefined badge rejected");
+        String nickname = nicknames.selectedId(player).orElseThrow();
+        String message = messages.selectedId(player).orElseThrow();
+        config.nicknameColors().set("colors." + nickname + ".permission", "test.nickname");
+        config.messageColors().set("colors." + message + ".permission", "test.message");
+        nicknames.reload();
+        messages.reload();
+        require(nicknames.selectedId(restricted).isEmpty() && !nicknames.select(restricted, nickname),
+                "revoked nickname permission disables selection");
+        require(messages.selectedId(restricted).isEmpty() && !messages.select(restricted, message),
+                "revoked message permission disables selection");
+        require(nicknames.coloredNicknameLegacy(restricted).equals("§rSmokePlayer§r")
+                && messages.selectedStyle(restricted).isEmpty(), "restricted player uses plain formatting");
+        require(nicknames.selectedId(player).orElseThrow().equals(nickname)
+                && messages.selectedId(player).orElseThrow().equals(message), "permission restoration preserves selections");
+        config.nicknameColors().set("colors." + nickname + ".gradient", List.of());
+        config.messageColors().set("colors." + message + ".gradient", List.of());
+        nicknames.reload();
+        messages.reload();
+        require(nicknames.selectedId(player).isEmpty() && messages.selectedId(player).isEmpty(),
+                "invalid definitions stay inactive");
+        plugin.reloadPlugin();
+        require(nicknames.hasColor(player, nickname) && messages.hasColor(player, message),
+                "restored definitions keep grants");
+    }
+
+    private void testDurations() {
+        require(DurationParser.parse("1d2h3m4s").orElseThrow().millis() == 93_784_000L, "combined duration");
+        require(DurationParser.parse("1h!30m").isEmpty() && DurationParser.parse("0s").isEmpty(),
+                "invalid durations rejected");
+        require(DurationParser.parse("9223372036854775s").isEmpty(), "expiry overflow rejected");
+        require(DurationParser.parse("9".repeat(8192)).isEmpty(), "invalid numeric duration rejected");
+    }
+
+    private void testDamagedData() throws Exception {
+        Path sample = getDataFolder().toPath().resolve("invalid-data.yml");
+        try {
+            for (String invalid : List.of("players: [broken", "players: false",
+                    "players:\n  " + PLAYER_ID + ":\n    grants:\n      test:\n        expires-at: invalid")) {
+                Files.writeString(sample, invalid);
+                try {
+                    YamlFiles.loadPlayers(sample.toFile());
+                    throw new IllegalStateException("Invalid save was accepted");
+                } catch (YamlFiles.LoadException expected) {
+                    require(invalid.equals(Files.readString(sample)), "invalid player data left unchanged");
+                }
+            }
+        } finally {
+            Files.deleteIfExists(sample);
+        }
+    }
+
     private void testHeads() throws Exception {
         CustomHeadService heads = field(menus, "customHeadService", CustomHeadService.class);
         String hash = "a".repeat(64);
         String url = "https://textures.minecraft.net/texture/" + hash;
         String value = Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":{\"url\":\"" + url + "\"}}}").getBytes(StandardCharsets.UTF_8));
+        Method parse = CustomHeadService.class.getDeclaredMethod("parseResponse", String.class);
+        parse.setAccessible(true);
+        require(parse.invoke(null, "{\"data\":[{\"n\":\"Test\",\"u\":\"" + url + "\"}]}") != null,
+                "Minecraft-Heads JSON parsed");
+        try {
+            parse.invoke(null, "data: [invalid]");
+            throw new IllegalStateException("Non-JSON response accepted");
+        } catch (InvocationTargetException expected) {
+            require(expected.getCause() instanceof java.io.IOException, "non-JSON response rejected");
+        }
+        for (String invalid : List.of(url + "/invalid", "https://example.org/texture/" + hash,
+                "file://textures.minecraft.net/texture/" + hash, url + "%22")) {
+            SkullMeta meta = (SkullMeta) new ItemStack(Material.PLAYER_HEAD).getItemMeta();
+            heads.apply(meta, "", invalid);
+            require(meta.getPlayerProfile() == null, "invalid texture ignored");
+        }
         for (String input : List.of(hash, url, value)) {
             ItemStack item = new ItemStack(Material.PLAYER_HEAD);
             SkullMeta meta = (SkullMeta) item.getItemMeta();
@@ -230,79 +320,10 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
         }
     }
 
-    private void testRenderers() throws Exception {
-        Player owner = serverPlayer();
-        World world = owner.getWorld();
-        world.getChunkAt(owner.getLocation());
-        Set<UUID> before = new HashSet<>();
-        world.getEntities().forEach(entity -> before.add(entity.getUniqueId()));
-        if (Boolean.getBoolean("cloverbadges.smoke.allow-renderer-fallback")) {
-            NametagService service = new NametagService(plugin, badges, nicknames, null);
-            service.start();
-            NametagRenderer renderer = null;
-            try {
-                Method create = NametagService.class.getDeclaredMethod("createRenderer", Player.class);
-                create.setAccessible(true);
-                renderer = (NametagRenderer) create.invoke(service, owner);
-                require(renderer != null, "AUTO nametag renderer created");
-                renderer.setText(ColorUtil.component("&FF0088slyph"));
-                require(renderer.sync(owner), "AUTO nametag sync: " + renderer.type());
-            } finally {
-                if (renderer != null) renderer.remove();
-                service.shutdown();
-            }
-        } else {
-            TextDisplayNametagRenderer display = new TextDisplayNametagRenderer(plugin, owner, true, false, false, 1024, 1.0F);
-            try {
-                display.setText(ColorUtil.component("&FF0088slyph"));
-                TextDisplay entity = field(display, "display", TextDisplay.class);
-                require(display.sync(owner), "TextDisplay attachment and sync: valid=" + entity.isValid() + ", dead=" + entity.isDead()
-                        + ", world=" + entity.getWorld().equals(owner.getWorld()) + ", vehicle=" + (entity.getVehicle() == owner));
-            } finally {
-                display.remove();
-            }
-        }
-        ArmorStandNametagRenderer stand = new ArmorStandNametagRenderer(plugin, owner, 1.0D);
-        try {
-            stand.setText(ColorUtil.component("&55FF88slyph"));
-            require(stand.sync(owner), "ArmorStand teleport and sync");
-        } finally {
-            stand.remove();
-        }
-        require(world.getEntities().stream().allMatch(entity -> before.contains(entity.getUniqueId())), "nametag entities removed");
-    }
-
-    private Player serverPlayer() throws Exception {
-        Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
-        World world = Bukkit.getWorlds().getFirst();
-        Object level = world.getClass().getMethod("getHandle").invoke(world);
-        Class<?> profileType = Class.forName("com.mojang.authlib.GameProfile");
-        Object profile = profileType.getConstructor(UUID.class, String.class).newInstance(UUID.randomUUID(), "SmokeOwner");
-        Class<?> infoType = Class.forName("net.minecraft.server.level.ClientInformation");
-        Object info = infoType.getMethod("createDefault").invoke(null);
-        Class<?> playerType = Class.forName("net.minecraft.server.level.ServerPlayer");
-        Object handle = playerType.getConstructor(Class.forName("net.minecraft.server.MinecraftServer"),
-                Class.forName("net.minecraft.server.level.ServerLevel"), profileType, infoType).newInstance(server, level, profile, info);
-        org.bukkit.Location location = world.getSpawnLocation();
-        playerType.getMethod("setPos", double.class, double.class, double.class)
-                .invoke(handle, location.getX(), location.getY(), location.getZ());
-        Class<?> connectionType = Class.forName("net.minecraft.network.Connection");
-        Class<?> flowType = Class.forName("net.minecraft.network.protocol.PacketFlow");
-        Object flow = flowType.getField("SERVERBOUND").get(null);
-        Object connection = connectionType.getConstructor(flowType).newInstance(flow);
-        Class<?> cookieType = Class.forName("net.minecraft.server.network.CommonListenerCookie");
-        Object cookie = cookieType.getMethod("createInitial", profileType, boolean.class).invoke(null, profile, false);
-        Class<?> listenerType = Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl");
-        Object listener = listenerType.getConstructor(Class.forName("net.minecraft.server.MinecraftServer"), connectionType,
-                playerType, cookieType).newInstance(server, connection, handle, cookie);
-        playerType.getField("connection").set(handle, listener);
-        level.getClass().getMethod("addNewPlayer", playerType).invoke(level, handle);
-        return (Player) playerType.getMethod("getBukkitEntity").invoke(handle);
-    }
-
     private void testCompletion() {
         PluginCommand command = plugin.getCommand("badge");
         CommandSender noPermissions = sender(Set.of());
+        require(command.getTabCompleter().onTabComplete(sender(Set.of("*")), command, "badge", new String[0]).isEmpty(), "empty arguments safe");
         require(command.getTabCompleter().onTabComplete(noPermissions, command, "badge", new String[]{""}).isEmpty(), "no command suggestions without use permission");
         CommandSender user = sender(Set.of("cloverbadges.use"));
         require(command.getTabCompleter().onTabComplete(user, command, "badge", new String[]{""}).isEmpty(), "admin suggestions hidden from regular players");
@@ -314,6 +335,17 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
 
     private void testReload() throws Exception {
         ConfigManager config = field(menus, "configManager", ConfigManager.class);
+        Path gui = plugin.getDataFolder().toPath().resolve("gui.yml");
+        String original = Files.readString(gui);
+        YamlConfiguration before = config.gui();
+        try {
+            Files.writeString(gui, "menu: [broken");
+            require(Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "badge reload"), "invalid reload handled");
+            require(config.gui() == before && Files.readString(gui).equals("menu: [broken"),
+                    "invalid reload preserves active settings and file");
+        } finally {
+            Files.writeString(gui, original);
+        }
         config.gui().set("menu.title", "&FF0088Smoke Test");
         config.gui().save(plugin.getDataFolder().toPath().resolve("gui.yml").toFile());
         require(Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "badge reload"), "reload command dispatched");
@@ -337,7 +369,17 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
             return;
         }
         Player player = player(PLAYER_ID, Set.of("*"));
-        require(!me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge_id%").contains("%"), "badge placeholder resolved");
+        String badge = badges.getActiveBadgeLegacy(player);
+        require(!badge.isEmpty() && me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge%").equals(badge),
+                "active badge placeholder matches the API");
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge_id%").equals(badges.getActiveBadgeId(player).orElseThrow()),
+                "badge ID placeholder resolved");
+        String format = "[Group] %cloverbadges_badge_spaced%%cloverbadges_colored_nickname%";
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, format)
+                .equals("[Group] " + badge + " " + nicknames.coloredNicknameLegacy(player)), "badge follows prefix before colored nickname");
+        Player empty = player(EXPIRING_ID, Set.of());
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(empty, "[Group] %cloverbadges_badge_spaced%Player")
+                .equals("[Group] Player"), "no extra space after badge expiry");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_nickname_color_id%").equals(nicknames.selectedId(player).orElseThrow()), "nickname placeholder resolved");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_message_color_id%").equals(messages.selectedId(player).orElseThrow()), "message placeholder resolved");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_unknown%").equals("%cloverbadges_unknown%"), "unknown placeholder preserved");
@@ -362,6 +404,10 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
                 case "getServer" -> Bukkit.getServer();
                 case "getWorld" -> Bukkit.getWorlds().getFirst();
                 case "getLocation" -> Bukkit.getWorlds().getFirst().getSpawnLocation();
+                case "closeInventory" -> {
+                    openedInventory = null;
+                    yield null;
+                }
                 case "openInventory" -> {
                     openedInventory = (Inventory) args[0];
                     yield null;

@@ -33,7 +33,7 @@ public final class BadgeTabCompleter implements TabCompleter {
 
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
-        if (!sender.hasPermission("cloverbadges.use")) {
+        if (args.length == 0 || !sender.hasPermission("cloverbadges.use")) {
             return List.of();
         }
 
@@ -53,14 +53,14 @@ public final class BadgeTabCompleter implements TabCompleter {
         }
 
         if (args.length == 2) {
-            return filter(onlineNames(), args[1]);
+            return filter(onlineNames(sender), args[1]);
         }
         if (args.length == 3) {
             return filter(List.of("badge", "paint", "messagepaint"), args[2]);
         }
         if (args.length == 4) {
             Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
+            if (target == null || !visibleTo(sender, target)) {
                 return List.of();
             }
             String category = normalizeCategory(args[2]);
@@ -111,8 +111,15 @@ public final class BadgeTabCompleter implements TabCompleter {
         }
     }
 
-    private List<String> onlineNames() {
-        return Bukkit.getOnlinePlayers().stream().map(Player::getName).sorted().toList();
+    private boolean visibleTo(CommandSender sender, Player target) {
+        return !(sender instanceof Player viewer) || viewer.canSee(target);
+    }
+
+    private List<String> onlineNames(CommandSender sender) {
+        return Bukkit.getOnlinePlayers().stream()
+                .filter(target -> visibleTo(sender, target))
+                .map(Player::getName)
+                .toList();
     }
 
     private List<String> filter(Collection<String> values, String input) {
