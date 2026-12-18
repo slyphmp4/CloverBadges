@@ -24,18 +24,11 @@ repositories {
         content { includeModule 'me.clip', 'placeholderapi' }
         url = 'https://repo.extendedclip.com/releases/'
     }
-    maven {
-        name = 'jitpack'
-        content { includeModule 'com.github.NEZNAMY', 'TAB-API' }
-        url = 'https://jitpack.io'
-    }
 }
 
 dependencies {
     compileOnly "io.papermc.paper:paper-api:${paperApiVersion}"
     compileOnly 'me.clip:placeholderapi:2.12.3'
-    compileOnly 'com.github.NEZNAMY:TAB-API:6.3.0'
-    compileOnly 'org.projectlombok:lombok:1.18.48'
 }
 
 java {

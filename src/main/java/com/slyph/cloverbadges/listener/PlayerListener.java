@@ -3,7 +3,6 @@ package com.slyph.cloverbadges.listener;
 import com.slyph.cloverbadges.CloverBadges;
 import com.slyph.cloverbadges.messagecolor.MessageColorDefinition;
 import com.slyph.cloverbadges.messagecolor.PlayerMessageColorService;
-import com.slyph.cloverbadges.nametag.NametagService;
 import com.slyph.cloverbadges.nicknamecolor.PlayerNicknameColorService;
 import com.slyph.cloverbadges.player.PlayerBadgeService;
 import com.slyph.cloverbadges.util.DurationParser;
@@ -23,20 +22,17 @@ public final class PlayerListener implements Listener {
     private final PlayerBadgeService badgeService;
     private final PlayerNicknameColorService paintService;
     private final PlayerMessageColorService messageColorService;
-    private final NametagService nametagService;
 
     public PlayerListener(
             CloverBadges plugin,
             PlayerBadgeService badgeService,
             PlayerNicknameColorService paintService,
-            PlayerMessageColorService messageColorService,
-            NametagService nametagService
+            PlayerMessageColorService messageColorService
     ) {
         this.plugin = plugin;
         this.badgeService = badgeService;
         this.paintService = paintService;
         this.messageColorService = messageColorService;
-        this.nametagService = nametagService;
     }
 
     @EventHandler
@@ -51,13 +47,10 @@ public final class PlayerListener implements Listener {
         if (firstJoin) {
             grantFirstJoinMessageColor(player);
         }
-
-        nametagService.handleJoin(player);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        nametagService.handleQuit(event.getPlayer());
         badgeService.saveAll();
         paintService.saveAll();
         messageColorService.saveAll();

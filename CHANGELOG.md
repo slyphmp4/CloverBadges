@@ -2,12 +2,13 @@
 
 ## 1.15.0
 
-- Target Minecraft 26.4 with Paper API 26.4 build 71 alpha, Java 25, TAB API 6.3.0, Lombok 1.18.48 and the checksum-verified Gradle 9.9.4 wrapper. Keep PlaceholderAPI 2.12.3 optional.
+- Target Minecraft 26.4 with Paper API 26.4 build 71 alpha, Java 25 and the checksum-verified Gradle 9.9.4 wrapper. Keep PlaceholderAPI 2.12.3 optional.
 - Process menu changes on the following server tick. Check the current menu, player permissions and badge ownership before acting. Respect cancelled clicks and apply the navigation cooldown to both color pages.
 - Preserve grants when a color definition is temporarily unavailable. Recheck color permissions for active formatting. Preserve permission-based badge selections while the player is offline.
 - Reject invalid save structures and expiry values before writes. Keep the current configuration when a YAML reload fails.
 - Validate texture paths and parse bounded Minecraft-Heads responses as JSON. Disable HTTP redirects for API requests.
-- Restore the vanilla nametag if rendering fails and clean up unfinished ArmorStand entities. Handle missing UltraPermissions user data in previews.
+- Leave overhead names to the server. Remove TextDisplay and ArmorStand entities, the per-tick player scan and the TAB API dependency. Existing `nametag` settings are ignored.
+- Keep badge and color placeholders for chat and TAB. Test prefix spacing before and after a badge expires. Handle missing UltraPermissions user data in previews.
 - Extend the server tests and CI matrix for 26.4 while keeping the 26.2 and 26.3 checks.
 
 ## 1.14.4

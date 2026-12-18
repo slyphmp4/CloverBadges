@@ -51,7 +51,8 @@ jobs:
       - name: Generate SHA256
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release CloverBadges v')
         shell: bash
-        run: sha256sum "build/libs/CloverBadges-${{ steps.version.outputs.version }}.jar" > "build/libs/CloverBadges-${{ steps.version.outputs.version }}.jar.sha256"
+        working-directory: build/libs
+        run: sha256sum "CloverBadges-${{ steps.version.outputs.version }}.jar" > "CloverBadges-${{ steps.version.outputs.version }}.jar.sha256"
 
       - name: Delete merged release branch
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release CloverBadges v')
@@ -84,12 +85,16 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release CloverBadges v')
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
-            "build/libs/CloverBadges-${{ steps.version.outputs.version }}.jar" \
-            "build/libs/CloverBadges-${{ steps.version.outputs.version }}.jar.sha256" \
-            --title "CloverBadges v${{ steps.version.outputs.version }}" \
+          NOTES=$(awk -v version="$VERSION" '/^## / { if (section) exit; section = ($2 == version); next } section {print}' CHANGELOG.md)
+          gh release create "v$VERSION" \
+            "build/libs/CloverBadges-$VERSION.jar" \
+            "build/libs/CloverBadges-$VERSION.jar.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "CloverBadges v$VERSION" \
+            --notes "$NOTES" \
             --generate-notes
 
   previous-api:

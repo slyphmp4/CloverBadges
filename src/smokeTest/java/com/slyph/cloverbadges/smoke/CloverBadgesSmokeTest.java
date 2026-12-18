@@ -9,10 +9,6 @@ import com.slyph.cloverbadges.gui.BadgeMenuManager;
 import com.slyph.cloverbadges.gui.MenuPage;
 import com.slyph.cloverbadges.head.CustomHeadService;
 import com.slyph.cloverbadges.messagecolor.PlayerMessageColorService;
-import com.slyph.cloverbadges.nametag.NametagService;
-import com.slyph.cloverbadges.nametag.render.ArmorStandNametagRenderer;
-import com.slyph.cloverbadges.nametag.render.NametagRenderer;
-import com.slyph.cloverbadges.nametag.render.TextDisplayNametagRenderer;
 import com.slyph.cloverbadges.nicknamecolor.PlayerNicknameColorService;
 import com.slyph.cloverbadges.player.PlayerBadgeService;
 import com.slyph.cloverbadges.storage.YamlFiles;
@@ -23,12 +19,10 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -44,7 +38,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -98,7 +91,6 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
                 exerciseState();
                 testMenus();
                 testHeads();
-                testRenderers();
                 testCompletion();
                 testPermissions();
                 testDurations();
@@ -328,76 +320,6 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
         }
     }
 
-    private void testRenderers() throws Exception {
-        Player owner = serverPlayer();
-        World world = owner.getWorld();
-        world.getChunkAt(owner.getLocation());
-        Set<UUID> before = new HashSet<>();
-        world.getEntities().forEach(entity -> before.add(entity.getUniqueId()));
-        if (Boolean.getBoolean("cloverbadges.smoke.allow-renderer-fallback")) {
-            NametagService service = new NametagService(plugin, badges, nicknames, null);
-            service.start();
-            NametagRenderer renderer = null;
-            try {
-                Method create = NametagService.class.getDeclaredMethod("createRenderer", Player.class);
-                create.setAccessible(true);
-                renderer = (NametagRenderer) create.invoke(service, owner);
-                require(renderer != null, "AUTO nametag renderer created");
-                renderer.setText(ColorUtil.component("&FF0088slyph"));
-                require(renderer.sync(owner), "AUTO nametag sync: " + renderer.type());
-            } finally {
-                if (renderer != null) renderer.remove();
-                service.shutdown();
-            }
-        } else {
-            TextDisplayNametagRenderer display = new TextDisplayNametagRenderer(plugin, owner, true, false, false, 1024, 1.0F);
-            try {
-                display.setText(ColorUtil.component("&FF0088slyph"));
-                TextDisplay entity = field(display, "display", TextDisplay.class);
-                require(display.sync(owner), "TextDisplay attachment and sync: valid=" + entity.isValid() + ", dead=" + entity.isDead()
-                        + ", world=" + entity.getWorld().equals(owner.getWorld()) + ", vehicle=" + (entity.getVehicle() == owner));
-            } finally {
-                display.remove();
-            }
-        }
-        ArmorStandNametagRenderer stand = new ArmorStandNametagRenderer(plugin, owner, 1.0D);
-        try {
-            stand.setText(ColorUtil.component("&55FF88slyph"));
-            require(stand.sync(owner), "ArmorStand teleport and sync");
-        } finally {
-            stand.remove();
-        }
-        require(world.getEntities().stream().allMatch(entity -> before.contains(entity.getUniqueId())), "nametag entities removed");
-    }
-
-    private Player serverPlayer() throws Exception {
-        Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
-        World world = Bukkit.getWorlds().getFirst();
-        Object level = world.getClass().getMethod("getHandle").invoke(world);
-        Class<?> profileType = Class.forName("com.mojang.authlib.GameProfile");
-        Object profile = profileType.getConstructor(UUID.class, String.class).newInstance(UUID.randomUUID(), "SmokeOwner");
-        Class<?> infoType = Class.forName("net.minecraft.server.level.ClientInformation");
-        Object info = infoType.getMethod("createDefault").invoke(null);
-        Class<?> playerType = Class.forName("net.minecraft.server.level.ServerPlayer");
-        Object handle = playerType.getConstructor(Class.forName("net.minecraft.server.MinecraftServer"),
-                Class.forName("net.minecraft.server.level.ServerLevel"), profileType, infoType).newInstance(server, level, profile, info);
-        org.bukkit.Location location = world.getSpawnLocation();
-        playerType.getMethod("setPos", double.class, double.class, double.class)
-                .invoke(handle, location.getX(), location.getY(), location.getZ());
-        Class<?> connectionType = Class.forName("net.minecraft.network.Connection");
-        Class<?> flowType = Class.forName("net.minecraft.network.protocol.PacketFlow");
-        Object flow = flowType.getField("SERVERBOUND").get(null);
-        Object connection = connectionType.getConstructor(flowType).newInstance(flow);
-        Class<?> cookieType = Class.forName("net.minecraft.server.network.CommonListenerCookie");
-        Object cookie = cookieType.getMethod("createInitial", profileType, boolean.class).invoke(null, profile, false);
-        Class<?> listenerType = Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl");
-        Object listener = listenerType.getConstructor(Class.forName("net.minecraft.server.MinecraftServer"), connectionType,
-                playerType, cookieType).newInstance(server, connection, handle, cookie);
-        playerType.getField("connection").set(handle, listener);
-        level.getClass().getMethod("addNewPlayer", playerType).invoke(level, handle);
-        return (Player) playerType.getMethod("getBukkitEntity").invoke(handle);
-    }
-
     private void testCompletion() {
         PluginCommand command = plugin.getCommand("badge");
         CommandSender noPermissions = sender(Set.of());
@@ -447,7 +369,17 @@ public final class CloverBadgesSmokeTest extends JavaPlugin {
             return;
         }
         Player player = player(PLAYER_ID, Set.of("*"));
-        require(!me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge_id%").contains("%"), "badge placeholder resolved");
+        String badge = badges.getActiveBadgeLegacy(player);
+        require(!badge.isEmpty() && me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge%").equals(badge),
+                "active badge placeholder matches the API");
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_badge_id%").equals(badges.getActiveBadgeId(player).orElseThrow()),
+                "badge ID placeholder resolved");
+        String format = "[Group] %cloverbadges_badge_spaced%%cloverbadges_colored_nickname%";
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, format)
+                .equals("[Group] " + badge + " " + nicknames.coloredNicknameLegacy(player)), "badge follows prefix before colored nickname");
+        Player empty = player(EXPIRING_ID, Set.of());
+        require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(empty, "[Group] %cloverbadges_badge_spaced%Player")
+                .equals("[Group] Player"), "no extra space after badge expiry");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_nickname_color_id%").equals(nicknames.selectedId(player).orElseThrow()), "nickname placeholder resolved");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_message_color_id%").equals(messages.selectedId(player).orElseThrow()), "message placeholder resolved");
         require(me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, "%cloverbadges_unknown%").equals("%cloverbadges_unknown%"), "unknown placeholder preserved");

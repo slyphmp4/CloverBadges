@@ -15,8 +15,6 @@ import com.slyph.cloverbadges.message.MessageService;
 import com.slyph.cloverbadges.messagecolor.MessageColorRegistry;
 import com.slyph.cloverbadges.messagecolor.PlayerMessageColorService;
 import com.slyph.cloverbadges.messagecolor.storage.MessageColorStore;
-import com.slyph.cloverbadges.nametag.NametagService;
-import com.slyph.cloverbadges.nametag.integration.TabNametagBridge;
 import com.slyph.cloverbadges.nicknamecolor.NicknameColorRegistry;
 import com.slyph.cloverbadges.nicknamecolor.PlayerNicknameColorService;
 import com.slyph.cloverbadges.nicknamecolor.preview.NicknamePreviewService;
@@ -39,7 +37,6 @@ public final class CloverBadges extends JavaPlugin {
     private PlayerNicknameColorService nicknameColorService;
     private PlayerMessageColorService messageColorService;
     private CustomHeadService customHeadService;
-    private NametagService nametagService;
     private CloverBadgesExpansion expansion;
     private BukkitTask cleanupTask;
 
@@ -65,9 +62,6 @@ public final class CloverBadges extends JavaPlugin {
         MessageColorStore messageColorStore = new MessageColorStore(this);
         messageColorService = new PlayerMessageColorService(this, messageColorRegistry, messageColorStore);
 
-        TabNametagBridge tabNametagBridge = createTabNametagBridge();
-        nametagService = new NametagService(this, badgeService, nicknameColorService, tabNametagBridge);
-
         customHeadService = new CustomHeadService(this, configManager);
         BadgeActionExecutor actionExecutor = new BadgeActionExecutor(this, badgeService, messageService);
         BadgeMenuManager menuManager = new BadgeMenuManager(
@@ -83,7 +77,7 @@ public final class CloverBadges extends JavaPlugin {
         badgeCommand.setExecutor(new BadgeCommand(this, badgeService, nicknameColorService, messageColorService, messageService, menuManager));
         badgeCommand.setTabCompleter(new BadgeTabCompleter(badgeService, nicknameColorService, messageColorService));
 
-        getServer().getPluginManager().registerEvents(new PlayerListener(this, badgeService, nicknameColorService, messageColorService, nametagService), this);
+        getServer().getPluginManager().registerEvents(new PlayerListener(this, badgeService, nicknameColorService, messageColorService), this);
         getServer().getPluginManager().registerEvents(new BadgeMenuListener(this, menuManager), this);
         getServer().getServicesManager().register(BadgeApi.class, badgeService, this, ServicePriority.Normal);
 
@@ -93,7 +87,6 @@ public final class CloverBadges extends JavaPlugin {
         }
 
         customHeadService.reload();
-        nametagService.start();
         scheduleCleanup();
         getLogger().info("CloverBadges v" + getPluginMeta().getVersion() + " enabled");
     }
@@ -103,9 +96,6 @@ public final class CloverBadges extends JavaPlugin {
         closeMenus();
         if (cleanupTask != null) {
             cleanupTask.cancel();
-        }
-        if (nametagService != null) {
-            nametagService.shutdown();
         }
         if (expansion != null) {
             expansion.unregister();
@@ -140,20 +130,7 @@ public final class CloverBadges extends JavaPlugin {
         nicknameColorService.reload();
         messageColorService.reload();
         customHeadService.reload();
-        nametagService.reload();
         scheduleCleanup();
-    }
-
-    private TabNametagBridge createTabNametagBridge() {
-        if (!getServer().getPluginManager().isPluginEnabled("TAB")) {
-            return null;
-        }
-        try {
-            return new TabNametagBridge();
-        } catch (Throwable throwable) {
-            getLogger().warning("TAB API is unavailable for gradient nametags: " + throwable.getClass().getSimpleName());
-            return null;
-        }
     }
 
     private void scheduleCleanup() {
