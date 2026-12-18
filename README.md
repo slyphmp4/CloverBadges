@@ -7,7 +7,7 @@
 [![Build](https://github.com/slyphmp4/CloverBadges/actions/workflows/build.yml/badge.svg)](https://github.com/slyphmp4/CloverBadges/actions/workflows/build.yml)
 [![Latest Release](https://img.shields.io/github/v/release/slyphmp4/CloverBadges?include_prereleases&style=flat-square)](https://github.com/slyphmp4/CloverBadges/releases)
 [![Java](https://img.shields.io/badge/Java-25-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Paper API](https://img.shields.io/badge/Paper_API-26.3-2C2C2C?style=flat-square)](https://papermc.io/)
+[![Paper API](https://img.shields.io/badge/Paper_API-26.4-2C2C2C?style=flat-square)](https://papermc.io/)
 [![PlaceholderAPI](https://img.shields.io/badge/PlaceholderAPI-optional-4B8BBE?style=flat-square)](https://www.spigotmc.org/resources/placeholderapi.6245/)
 
 [Releases](https://github.com/slyphmp4/CloverBadges/releases) · [Builds](https://github.com/slyphmp4/CloverBadges/actions) · [Issues](https://github.com/slyphmp4/CloverBadges/issues)
@@ -151,17 +151,21 @@ The `&RRGGBB` format is normalized internally and parsed through Adventure seria
 | Component | Version / status |
 | --- | --- |
 | Java | **25** |
-| Minecraft / Paper | **26.2 and 26.3**, Java 25 |
-| Compile API | `26.3.build.253-stable` |
+| Minecraft / Paper | **26.4**, also tested on 26.3 and 26.2 |
+| Compile API | `26.4.build.71-alpha` |
 | PlaceholderAPI | Optional, recommended |
 | TAB | Optional, used by the nametag bridge |
 | UltraPermissions | Optional soft dependency / permission manager |
 
-The plugin is compiled against the pinned Paper API 26.3 build 253 and uses Adventure components, including inventory titles. The same production JAR is exercised on Paper 26.2 and 26.3 by the runtime smoke tests.
+Paper 26.4 build 71 is an alpha build. Use Java 25 and test an isolated copy of your server first. Fabric needs a Bukkit/Paper bridge. The local test setup uses Cardboard 26.4.1 for Minecraft 26.4, Fabric Loader 0.20.1 and Fabric API 0.169.4+26.4. See [validation results and limits](VALIDATION.md).
 
-Fabric requires a compatible Bukkit/Paper bridge such as Cardboard. A separate local run on Cardboard 26.3.0 passed using the existing AUTO → ArmorStand nametag fallback. See [validation results and limits](VALIDATION.md).
+The optional integrations use [TAB 6.3.0](https://github.com/NEZNAMY/TAB/releases/tag/6.3.0) and PlaceholderAPI 2.12.3. Update older TAB releases before running Minecraft 26.4. The plugin keeps the existing Bukkit metadata value `api-version: '1.16'`. The runtime still requires a compatible Paper API and Java 25.
 
-`plugin.yml` currently declares `api-version: 1.16`.
+### Upgrading from 1.14.4
+
+Stop the server and back up the entire `plugins/CloverBadges` folder. Replace the old plugin JAR, keep the folder and start the server. No data conversion command is required. If the plugin reports a damaged player file, repair the named file or restore it from the backup before restarting. A failed YAML parse on `/badge reload` leaves the active configuration in place.
+
+Permission-gated colors are hidden while the permission is absent. Selections return when access is restored, provided the grant is still valid. The menu closes on successful reload. A badge must still belong to the player when its configured click action runs.
 
 ---
 
@@ -775,6 +779,7 @@ src/main/java/com/slyph/cloverbadges/player/PlayerBadgeData.java
 src/main/java/com/slyph/cloverbadges/player/PlayerBadgeService.java
 src/main/java/com/slyph/cloverbadges/storage/AsyncYamlWriter.java
 src/main/java/com/slyph/cloverbadges/storage/PlayerDataStore.java
+src/main/java/com/slyph/cloverbadges/storage/YamlFiles.java
 src/main/java/com/slyph/cloverbadges/util/ColorUtil.java
 src/main/java/com/slyph/cloverbadges/util/DurationParser.java
 src/main/resources/badges.yml
@@ -809,7 +814,7 @@ CloverBadges uses Gradle.
 ### Requirements
 
 - JDK 25
-- Gradle 9.1.0, provided by the checksum-verified wrapper
+- Gradle 9.9.4, provided by the checksum-verified wrapper
 - Git
 
 Clone the repository:
@@ -834,10 +839,10 @@ build/libs/CloverBadges-<version>.jar
 Current production dependencies are compile-only. Lombok supplies annotations used by TAB API; annotation processing is not enabled and no dependency is bundled in the plugin:
 
 ```gradle
-compileOnly 'io.papermc.paper:paper-api:26.3.build.253-stable'
+compileOnly 'io.papermc.paper:paper-api:26.4.build.71-alpha'
 compileOnly 'me.clip:placeholderapi:2.12.3'
-compileOnly 'com.github.NEZNAMY:TAB-API:6.1.2'
-compileOnly 'org.projectlombok:lombok:1.18.42'
+compileOnly 'com.github.NEZNAMY:TAB-API:6.3.0'
+compileOnly 'org.projectlombok:lombok:1.18.48'
 ```
 
 ### Compatibility checks
@@ -852,23 +857,26 @@ Run the exact same production JAR on both supported runtimes:
 
 ```bash
 python3 scripts/run_smoke.py --minecraft 26.2 --build 110
-python3 scripts/run_smoke.py --minecraft 26.3 --build 253
-python3 scripts/run_smoke.py --minecraft 26.3 --build 253 --placeholderapi --tab
+python3 scripts/run_smoke.py --minecraft 26.3 --build 277
+python3 scripts/run_smoke.py --minecraft 26.3 --build 277 --placeholderapi --tab
+python3 scripts/run_smoke.py --minecraft 26.4 --build 71
+python3 scripts/run_smoke.py --minecraft 26.4 --build 71 --placeholderapi --tab
 ```
 
-Each invocation creates an isolated server bound to localhost, verifies the official Paper download checksum, runs the feature checks, shuts down, and starts again to verify saved ownership, selections and expiry. An existing nonempty directory is rejected. The integration flags download the full checksum-verified PlaceholderAPI 2.12.3 and TAB 6.2.1 releases. Additional integration JARs can be supplied with repeated `--plugin` arguments. Windows builds use `gradlew.bat`.
+Each invocation creates an isolated server bound to localhost, verifies the official Paper download checksum, runs the feature checks, shuts down, and starts again to verify saved ownership, selections and expiry. An existing nonempty directory is rejected. The integration flags download the full checksum-verified PlaceholderAPI 2.12.3 and TAB 6.3.0 releases. Additional integration JARs can be supplied with repeated `--plugin` arguments. Windows builds use `gradlew.bat`.
 
 The separate `CloverBadgesSmokeTest` JAR is a test fixture and must only be used on disposable servers. It requires `-Dcloverbadges.smoke=true` and shuts the test server down after each phase. It is never included in the production JAR.
 
 The fixture checks live item metadata and serialization, custom heads, all three menu pages, both nametag entity renderers, permissions, reload, optional PlaceholderAPI integration, and persistent data after a restart. Menu interactions use a synthetic player; the renderer check creates a disconnected server-side player. Actual client rendering, network visibility, and TAB's behavior for connected players still require an in-game check.
 
-Compile against the previous API as an additional source compatibility check:
+Check source compatibility with the earlier APIs.
 
 ```bash
+./gradlew clean build -PpaperApiVersion=26.3.build.277-stable
 ./gradlew clean build -PpaperApiVersion=26.2.build.110-stable
 ```
 
-The default build always targets the pinned 26.3 API. GitHub Actions runs the previous-API build and the runtime matrix on pushes and pull requests.
+The default build always targets the pinned 26.4 API. GitHub Actions runs the earlier API builds and the runtime matrix on pushes and pull requests.
 
 GitHub Actions automatically builds the project on pushes and pull requests to `main`.
 
